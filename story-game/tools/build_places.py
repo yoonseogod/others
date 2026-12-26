@@ -38,18 +38,3 @@ for r in range(3):
     for c in range(4): f = haru.crop((c*56, r*100, c*56+56, r*100+100)).resize((44, 72), 0); k.paste(f, (c*56+6, r*100+28))
 k.save(G + "haru-kid.png")
 
-mon = Image.open(G + "mongdol.png").convert("RGBA")
-def critter(name, tint, light, top):
-    a = np.array(mon); out = a.copy()
-    for j in range(38):
-        for i in range(132):
-            r, g, b, al = map(int, a[j, i])
-            if al and max(r, g, b) > 85:
-                c = light if max(r, g, b) > 165 else tint; out[j, i, :3] = c
-    out[:8] = 0; im = Image.fromarray(out); d = ImageDraw.Draw(im)
-    for k in range(3): top(d, k * 44 + 22)
-    im.save(G + name + ".png")
-critter("echo-lamp", (232, 150, 76), (255, 226, 150), lambda d, x: (d.rectangle((x-6, 1, x+6, 10), fill=(255, 226, 150), outline=O), d.line((x-3, 0, x+3, 0), fill=O)))
-critter("echo-leaf", (112, 158, 104), (200, 224, 160), lambda d, x: (d.polygon([(x, 9), (x-10, 4), (x-3, 1)], fill=(150, 200, 120), outline=O), d.polygon([(x, 9), (x+10, 3), (x+4, 0)], fill=(150, 200, 120), outline=O)))
-critter("echo-shell", (206, 134, 150), (255, 220, 214), lambda d, x: [d.pieslice((x-10, 0, x+10, 18), 180, 360, fill=(255, 220, 214), outline=O)] + [d.line((x, 9, x+q, 2), fill=(206, 134, 150)) for q in (-6, 0, 6)])
-

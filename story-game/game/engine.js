@@ -165,7 +165,7 @@ function step(dt) {
 const shadow = (x, y, r) => { g.fillStyle = '#1d1a3a55'; g.beginPath(); g.ellipse(x, y, r, r * .28, 0, 0, 7); g.fill() };
 function sprite(im, fx, fy, w, h, x, y, k, flip) { g.save(); g.translate(Math.round(x), Math.round(y)); if (flip) g.scale(-1, 1); g.drawImage(im, fx, fy, w, h, -w * k / 2, -h * k, w * k, h * k); g.restore() }
 const person = (n, x, y, dir, flip, c) => { shadow(x, y - 3, 32); sprite(IM[n], c * 56, dir * 100, 56, 100, x, y, 2, dir === 2 && flip) };
-const critter = (n, x, y, dir, flip, hop) => { shadow(x, y - 2, 34); sprite(IM[n], dir * 44, 0, 44, 38, x, y - hop, 2, dir === 2 && flip) };
+const critter = (n, x, y, dir, flip, hop) => { shadow(x, y - 2, 34); sprite(IM[n], dir * 44, 0, 44, IM[n].height, x, y - hop, 2, dir === 2 && flip) };
 function draw(dt) {
   const front = mode === 'title' && !saved, C = front ? { ...D.scenes.harbor_eve, hide: 1, look: [860, 560] } : S(), bg = IM[C.bg], W = bg.width * (C.scale || 1), H = bg.height * (C.scale || 1), vw = cv.width / Z, vh = cv.height / Z, k = C.scale || 1, lift = mode === 'talk' ? 80 : 0;
   const fx = C.hide ? C.look[0] : s.x, fy = C.hide ? C.look[1] : s.y, cx = W < vw ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, fx - vw / 2)), cy = H < vh ? (H - vh) / 2 : Math.max(0, Math.min(H - vh + (lift ? 60 : 0), fy - 90 + lift - vh / 2));

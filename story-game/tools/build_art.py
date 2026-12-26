@@ -91,6 +91,13 @@ patch((1000, 440, 1135, 505), -350)
 def put(im, name): im.quantize(256, dither=0).save(G + name + ".png", optimize=True)
 put(bg, "harbor")
 
+for n in ("lamp", "leaf"):
+    m = Image.new("RGBA", (44 * 3, 44))
+    for i, b in enumerate(bounds(S + f"echo-{n}.png", 3)):
+        q = native(S + f"echo-{n}.png", b, min(44, round((b[2]-b[0]) / 12)), min(44, round((b[3]-b[1]) / 12)))
+        m.paste(q, (i * 44 + (44 - q.width) // 2, 44 - q.height))
+    m.save(G + f"echo-{n}.png")
+
 # Villagers: standing views only; heights differ per person. Purple clothes need a stricter key.
 for n, tall in dict(a=100, b=95, c=96, d=83, e=99, g=94).items():
     sheet = Image.new("RGBA", (FW * 4, FH * 3)); B = bounds(S + f"npc-{n}.png", 3, 100); k = tall / (B[0][3] - B[0][1])
