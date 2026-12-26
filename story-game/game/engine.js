@@ -38,22 +38,33 @@ const pt = e => turned ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.cli
 // ---- sound (all synthesised)
 let ac = null, muted = false, master = null, music = null;
 try { muted = localStorage.getItem(KEY + '-mute') === '1' } catch {}
+// iPhone: Web Audio obeys the silent switch and may start suspended. A looping silent <audio>
+// element moves the page to media playback, and every touch retries until sound is running.
+let hush = null;
+function unlock() {
+  if (!hush) { const n = 8000, b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, n, true); b.setUint32(28, n * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+    hush = new Audio(URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }))); hush.loop = true; hush.setAttribute('playsinline', '') }
+  if (hush.paused) hush.play().catch(() => {});
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {}) }
+for (const t of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(t, () => { if (mode !== 'title' && !muted) { audio(); unlock() } }, true);
 function audio() {
-  if (ac) { ac.resume?.(); return }
+  if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return }
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone: play even with the silent switch on
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {} // iPhone: play even with the silent switch on
     ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : 1; const lim = ac.createDynamicsCompressor(); master.connect(lim).connect(ac.destination); music = ac.createGain(); music.gain.value = .85; music.connect(master);
     const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), a = n.getChannelData(0); let l = 0; for (let i = 0; i < a.length; i++) { l = l * .97 + (Math.random() * 2 - 1) * .03; a[i] = l * 6 }
     const src = ac.createBufferSource(); src.buffer = n; src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
-    const w = ac.createGain(); w.gain.value = .05; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .035; lfo.connect(lg).connect(w.gain); lfo.start(); src.connect(f).connect(w).connect(master); src.start() } catch { ac = null } }
+    const w = ac.createGain(); w.gain.value = .05; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .035; lfo.connect(lg).connect(w.gain); lfo.start(); src.connect(f).connect(w).connect(master); src.start(); ac.resume().catch(() => {}); ac.onstatechange = label } catch { ac = null } }
 function note(fr, t = 0, len = .25, vol = .05, type = 'triangle') { if (!ac) return; const o = ac.createOscillator(), a = ac.createGain(), T = ac.currentTime + t; o.type = type; o.frequency.value = fr; a.gain.setValueAtTime(0, T); a.gain.linearRampToValueAtTime(vol, T + .01); a.gain.exponentialRampToValueAtTime(.0001, T + len); o.connect(a).connect(master); o.start(T); o.stop(T + len + .05) }
 const SFX = { blip: () => note(520, 0, .05, .018), clue: () => [659, 784, 988].forEach((f, i) => note(f, i * .09, .5)), echo: () => [440, 554, 659, 880].forEach((f, i) => note(f, i * .16, 1.4, .045, 'sine')),
   knock: () => [0, .18, .36].forEach(t => note(110, t, .1, .16, 'sine')), low: () => [98, 92].forEach((f, i) => note(f, i * .5, 1.8, .1, 'sine')), crack: () => [2100, 2900, 1700].forEach((f, i) => note(f, i * .04, .16, .04, 'square')), no: () => note(180, 0, .3, .06) };
 // Background music follows the scene; an open question in the notebook gets its own track.
 const track = () => mode === 'title' && !s.f.began ? 'warm' : s.puzzle ? 'think' : S().mood || 'warm';
 setInterval(() => { if (ac && ac.state === 'running' && !document.hidden) Score.tick(ac, music, track()) }, 150);
-const label = () => $('mute').textContent = muted ? '소리 꺼짐' : '소리';
-$('mute').onclick = () => { muted = !muted; if (master) master.gain.value = muted ? 0 : 1; label(); try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0') } catch {} }; label();
+const label = () => $('mute').textContent = muted ? '소리 꺼짐' : ac && ac.state !== 'running' ? '소리 켜기' : '소리 켜짐';
+$('mute').onclick = () => { if (!muted && (!ac || ac.state !== 'running')) { audio(); unlock(); setTimeout(() => { label(); if (ac?.state === 'running') SFX.clue(); else toast('소리를 켜지 못했어요 (' + (ac ? ac.state : '지원 안 됨') + ')') }, 400); return }
+  muted = !muted; if (!muted) { audio(); unlock(); setTimeout(SFX.clue, 150) } if (master) master.gain.value = muted ? 0 : 1; label(); try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0') } catch {} }; label();
 
 // ---- input
 let sid = null, sx = 0, sy = 0; const stick = $('stick'), knob = stick.firstElementChild;
@@ -64,7 +75,7 @@ for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEven
 const keys = new Set;
 addEventListener('keydown', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.add(k); if (k.startsWith('Arrow')) e.preventDefault(); if (k === 'Escape' && mode === 'book') shut(); if ((k === ' ' || k === 'Enter') && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!$('card').hidden) $('card').click(); else if (mode === 'talk') tap(); else if (mode === 'walk') act() } });
 addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => { keys.clear(); drop() });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'walk') save(); ac?.suspend?.() } else ac?.resume?.() });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'walk') save(); hush?.pause(); ac?.suspend?.().catch(() => {}) } else if (!muted) { ac?.resume?.().catch(() => {}); hush?.play().catch(() => {}) } });
 
 let toastT = 0;
 function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2600) }
@@ -134,7 +145,7 @@ $('act').onclick = act;
 // ---- title
 let armed = false;
 function titleUI() { $('title').hidden = false; $('go').disabled = false; $('go').textContent = saved ? '이어하기' : '시작하기'; $('fresh').hidden = !saved; $('fresh').textContent = '처음부터'; armed = false }
-function begin(o) { audio(); s = o; $('title').hidden = true; cam = null; if (!free(s.x, s.y) && S().safe) [s.x, s.y] = S().safe; pet.x = s.x - 55; pet.y = s.y; if (!free(pet.x, pet.y)) pet.x = s.x; hist = []; shy = {}; mode = 'walk'; hud(); auto() }
+function begin(o) { audio(); unlock(); s = o; $('title').hidden = true; cam = null; if (!free(s.x, s.y) && S().safe) [s.x, s.y] = S().safe; pet.x = s.x - 55; pet.y = s.y; if (!free(pet.x, pet.y)) pet.x = s.x; hist = []; shy = {}; mode = 'walk'; hud(); auto() }
 $('go').onclick = () => begin(saved ? structuredClone(saved) : fresh());
 $('fresh').onclick = () => { if (!armed) { armed = true; $('fresh').textContent = '정말 처음부터?'; return } saved = null; begin(fresh()) };
 
