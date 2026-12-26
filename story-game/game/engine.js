@@ -36,21 +36,22 @@ addEventListener('resize', size);
 const pt = e => turned ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
 
 // ---- sound (all synthesised)
-let ac = null, muted = false, master = null;
+let ac = null, muted = false, master = null, music = null;
 try { muted = localStorage.getItem(KEY + '-mute') === '1' } catch {}
 function audio() {
   if (ac) { ac.resume?.(); return }
   try {
-    ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination);
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone: play even with the silent switch on
+    ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : 1; const lim = ac.createDynamicsCompressor(); master.connect(lim).connect(ac.destination); music = ac.createGain(); music.gain.value = .85; music.connect(master);
     const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), a = n.getChannelData(0); let l = 0; for (let i = 0; i < a.length; i++) { l = l * .97 + (Math.random() * 2 - 1) * .03; a[i] = l * 6 }
     const src = ac.createBufferSource(); src.buffer = n; src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
     const w = ac.createGain(); w.gain.value = .05; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .035; lfo.connect(lg).connect(w.gain); lfo.start(); src.connect(f).connect(w).connect(master); src.start() } catch { ac = null } }
 function note(fr, t = 0, len = .25, vol = .05, type = 'triangle') { if (!ac) return; const o = ac.createOscillator(), a = ac.createGain(), T = ac.currentTime + t; o.type = type; o.frequency.value = fr; a.gain.setValueAtTime(0, T); a.gain.linearRampToValueAtTime(vol, T + .01); a.gain.exponentialRampToValueAtTime(.0001, T + len); o.connect(a).connect(master); o.start(T); o.stop(T + len + .05) }
 const SFX = { blip: () => note(520, 0, .05, .018), clue: () => [659, 784, 988].forEach((f, i) => note(f, i * .09, .5)), echo: () => [440, 554, 659, 880].forEach((f, i) => note(f, i * .16, 1.4, .045, 'sine')),
   knock: () => [0, .18, .36].forEach(t => note(110, t, .1, .16, 'sine')), low: () => [98, 92].forEach((f, i) => note(f, i * .5, 1.8, .1, 'sine')), crack: () => [2100, 2900, 1700].forEach((f, i) => note(f, i * .04, .16, .04, 'square')), no: () => note(180, 0, .3, .06) };
-// A sparse, slow melody; its notes change with the scene's mood.
-const MOOD = { warm: [330, 392, 440, 494, 587], cold: [294, 349, 392, 440, 466], mem: [370, 440, 554, 659, 740] };
-setInterval(() => { if (!ac || muted || document.hidden || mode === 'title') return; const m = MOOD[S().mood] || MOOD.warm; const k = Math.random() * m.length | 0; note(m[k], 0, 2.4, .022, 'sine'); if (Math.random() < .5) note(m[(k + 2) % m.length] / 2, .4, 2.6, .02, 'sine') }, 2100);
+// Background music follows the scene; an open question in the notebook gets its own track.
+const track = () => mode === 'title' && !s.f.began ? 'warm' : s.puzzle ? 'think' : S().mood || 'warm';
+setInterval(() => { if (ac && ac.state === 'running' && !document.hidden) Score.tick(ac, music, track()) }, 150);
 const label = () => $('mute').textContent = muted ? '소리 꺼짐' : '소리';
 $('mute').onclick = () => { muted = !muted; if (master) master.gain.value = muted ? 0 : 1; label(); try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0') } catch {} }; label();
 
