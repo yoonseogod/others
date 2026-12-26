@@ -47,7 +47,7 @@ function unlock() {
     hush = new Audio(URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }))); hush.loop = true; hush.setAttribute('playsinline', '') }
   if (hush.paused) hush.play().catch(() => {});
   if (ac && ac.state !== 'running') ac.resume().catch(() => {}) }
-for (const t of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(t, () => { if (mode !== 'title' && !muted) { audio(); unlock() } }, true);
+for (const t of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(t, e => { if (e.target.id !== 'mute' && mode !== 'title' && !muted) { audio(); unlock() } }, true);
 function audio() {
   if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return }
   try {
