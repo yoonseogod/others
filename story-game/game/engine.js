@@ -133,7 +133,7 @@ $('act').onclick = act;
 // ---- title
 let armed = false;
 function titleUI() { $('title').hidden = false; $('go').disabled = false; $('go').textContent = saved ? '이어하기' : '시작하기'; $('fresh').hidden = !saved; $('fresh').textContent = '처음부터'; armed = false }
-function begin(o) { audio(); s = o; $('title').hidden = true; cam = null; pet.x = s.x - 55; pet.y = s.y; if (!free(pet.x, pet.y)) pet.x = s.x; hist = []; shy = {}; mode = 'walk'; hud(); auto() }
+function begin(o) { audio(); s = o; $('title').hidden = true; cam = null; if (!free(s.x, s.y) && S().safe) [s.x, s.y] = S().safe; pet.x = s.x - 55; pet.y = s.y; if (!free(pet.x, pet.y)) pet.x = s.x; hist = []; shy = {}; mode = 'walk'; hud(); auto() }
 $('go').onclick = () => begin(saved ? structuredClone(saved) : fresh());
 $('fresh').onclick = () => { if (!armed) { armed = true; $('fresh').textContent = '정말 처음부터?'; return } saved = null; begin(fresh()) };
 

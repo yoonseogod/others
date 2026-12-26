@@ -104,13 +104,6 @@ def room(name, wall, floor, draw):
     planks(d, (13, 83, 362, 174), floor, 9); d.rectangle((12, 82, 363, 175), outline=O); draw(d); im.save(G + name + ".png")
 def window(d, x, y, sky=(255, 176, 120)):
     box(d, (x, y, x+46, y+34), (110, 74, 58)); d.rectangle((x+3, y+3, x+43, y+31), fill=sky); d.rectangle((x+3, y+21, x+43, y+31), fill=(44, 98, 116)); d.line((x+23, y+3, x+23, y+31), fill=(110, 74, 58)); d.line((x+3, y+16, x+43, y+16), fill=(110, 74, 58))
-def home(d):
-    window(d, 150, 22); box(d, (30, 28, 58, 82), (128, 84, 62), (170, 116, 84)); d.rectangle((52, 56, 54, 59), fill=(244, 206, 90))
-    box(d, (240, 60, 346, 110), (236, 220, 200), (255, 246, 226)); d.rectangle((241, 76, 345, 109), fill=(96, 128, 150), outline=O); box(d, (314, 63, 342, 75), (255, 250, 240))
-    box(d, (78, 60, 132, 94), (150, 100, 70), (196, 138, 96)); box(d, (90, 52, 104, 60), (232, 180, 90)); box(d, (112, 50, 126, 61), (240, 232, 214)); d.rectangle((115, 53, 123, 58), fill=(120, 150, 160))
-    box(d, (210, 26, 232, 48), (240, 232, 214)); d.rectangle((213, 29, 229, 45), fill=(140, 160, 150))
-    d.ellipse((140, 116, 236, 158), fill=(170, 84, 78), outline=O); d.ellipse((150, 121, 226, 153), fill=(206, 122, 98)); box(d, (22, 100, 50, 140), (128, 84, 62), (170, 116, 84)); box(d, (354, 34, 359, 44), (240, 232, 214))
-room("bg-room", (198, 178, 160), (150, 104, 80), home)
 def clinic(d):
     window(d, 60, 20, (170, 206, 214)); box(d, (22, 28, 48, 82), (190, 206, 200), (230, 240, 236)); d.rectangle((42, 56, 44, 59), fill=(90, 110, 110))
     for x in (212, 250, 288, 326):
@@ -135,10 +128,3 @@ for x, y in ((40, 134), (120, 128), (430, 150), (410, 184), (250, 196)):
     for _ in range(9): q, w = x+random.randint(-9, 9), y+random.randint(-7, 4); d.rectangle((q, w, q+2, w+2), fill=random.choice([(150, 140, 220), (120, 150, 230), (190, 150, 220)]))
 im.save(G + "bg-hill.png")
 
-# Village square: the harbour painting mirrored, with cobbles in place of the sea.
-h = Image.open(G + "harbor.png").convert("RGB"); sq = h.crop((0, 0, 1846, 480)).transpose(0); im = Image.new("RGB", (1846, 852)); 
-stone = h.crop((640, 432, 850, 492)); stone = stone.resize((210, 60), 0)
-for y in range(420, 852, 60):
-    for n, x in enumerate(range(-((y//60*97) % 210), 1846, 210)): im.paste(stone if (n+y//60) % 2 else stone.transpose(0), (x, y))
-im.paste(sq.crop((0, 0, 1846, 420)), (0, 0)); seam = sq.crop((0, 420, 1846, 480)); m = Image.linear_gradient("L").resize((1846, 60)).transpose(1)
-im.paste(seam, (0, 420), m); im.save(G + "bg-square.png", optimize=True)

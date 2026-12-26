@@ -72,7 +72,7 @@ for i, b in enumerate(bounds(S + "mongdol.png", 3)):
     m.paste(s, (i * 44 + (44 - s.width) // 2, 38 - s.height))
 m.save(G + "mongdol.png")
 
-native(S + "haru-portrait.png", (0, 0, 1254, 1254), 110, 110).save(G + "haru-portrait.png")
+for n in ("portrait", "smile", "surprise", "sad", "angry"): native(S + f"haru-{n}.png", (0, 0, 1254, 1254), 110, 110).save(G + f"haru-{n}.png")
 
 # Harbour: paint out the figure that is baked into the mock-up.
 bg = Image.open(S + "harbor.png").convert("RGB"); o = bg.copy()
@@ -88,4 +88,26 @@ patch((906, 309, 962, 418), 58)
 patch((850, 418, 1000, 504), -205)
 patch((850, 500, 975, 516), 130, -6)
 patch((1000, 440, 1135, 505), -350)
-bg.save(G + "harbor.png", optimize=True)
+def put(im, name): im.quantize(256, dither=0).save(G + name + ".png", optimize=True)
+put(bg, "harbor")
+
+# Village square: the house on the right becomes the red-roofed family home; plus a daylight grade.
+sq = Image.open(S + "square.png").convert("RGB"); a = np.array(sq).astype(float); hsv = np.array(sq.convert("HSV")).astype(int)
+m = Image.new("L", sq.size); ImageDraw.Draw(m).polygon([(1262, 170), (1350, 140), (1440, 82), (1712, 112), (1722, 150), (1808, 185), (1800, 214), (1690, 160), (1640, 240), (1340, 205), (1264, 200)], fill=255)
+roof = (np.array(m) > 0) & (hsv[..., 0] > 112) & (hsv[..., 0] < 160) & (hsv[..., 1] > 70) & (hsv[..., 2] > 62)
+v = hsv[..., 2][roof] / 150; a[roof] = np.clip(np.stack([v * 226, v * 106, v * 84], 1), 0, 255)
+put(Image.fromarray(a.astype("uint8")), "bg-square")
+put(Image.fromarray(np.clip(a * [.93, 1.1, 1.16] + [4, 8, 10], 0, 255).astype("uint8")), "bg-square-day")
+
+# Haru's room: add the props the script talks about, and a morning version.
+rm = Image.open(S + "room.png").convert("RGB"); d = ImageDraw.Draw(rm); O = (34, 26, 48)
+def cell(x, y, w, h, c): d.rectangle((x, y, x + w * 4 - 1, y + h * 4 - 1), fill=c)
+cell(1324, 208, 13, 13, O); cell(1328, 212, 11, 11, (206, 190, 170)); cell(1336, 220, 7, 7, (92, 132, 146)); cell(1340, 232, 2, 4, (214, 168, 140)); cell(1352, 228, 2, 5, (214, 168, 140)); cell(1340, 228, 2, 1, O); cell(1352, 224, 2, 1, O)
+cell(1436, 240, 18, 6, O); cell(1440, 236, 16, 6, (206, 156, 70)); cell(1448, 228, 12, 4, (222, 176, 88)); cell(1464, 220, 4, 2, (236, 196, 110)); cell(1444, 252, 14, 1, (160, 112, 56))
+cell(372, 92, 18, 22, O); cell(376, 96, 16, 20, (198, 184, 164)); cell(388, 128, 10, 7, (118, 122, 140)); cell(396, 120, 6, 2, (118, 122, 140)); cell(396, 136, 1, 2, O); cell(412, 136, 1, 2, O)
+cell(1488, 300 - 176, 6, 9, O); cell(1492, 128, 4, 7, (206, 198, 184)); cell(1496, 136, 2, 3, (120, 110, 116))
+put(rm, "bg-room")
+a = np.array(rm).astype(float); lum = a.mean(2); w = np.zeros(lum.shape, bool); w[85:238, 783:1206] = True
+glass = w & (a[..., 2] > a[..., 0] + 14) | (w & (lum > 150)); day = 255 * (a / 255) ** .68 * [1.06, 1.0, .92]
+g = np.clip(170 + lum[glass] * .5, 0, 236); day[glass] = np.stack([g * .86, g * .98, g], 1)
+put(Image.fromarray(np.clip(day, 0, 255).astype("uint8")), "bg-room-day")
