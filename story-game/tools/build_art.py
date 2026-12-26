@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 
-def native(path, box, w, h):
+def native(path, box, w, h, key=70):
     """Resample a crop to its real pixel grid and key out the magenta."""
     a = np.array(Image.open(path).convert("RGB")).astype(int)
     x0, y0, x1, y1 = box
@@ -12,7 +12,7 @@ def native(path, box, w, h):
         for i in range(w):
             cx, cy = x0 + (i + .5) * (x1 - x0) / w, y0 + (j + .5) * (y1 - y0) / h
             r, g, b = np.median(a[int(cy)-1:int(cy)+2, int(cx)-1:int(cx)+2].reshape(-1, 3), axis=0)
-            if min(r, b) - g > 70 and min(r, b) > 90: continue
+            if min(r, b) - g > key and min(r, b) > 90: continue
             out[j, i] = r, g, b, 255
     return Image.fromarray(out)
 
@@ -45,9 +45,9 @@ def side(f, src, swing):            # side: two sheared copies of the leg
                     f.putpixel((X, Y), tuple(int(c * dark) for c in p[:3]) + (255,))
     f.alpha_composite(src.crop((0, 0, src.width, HIP)), (x, base + (1 if swing else 0)))
 
-def bounds(path, n):
+def bounds(path, n, key=70):
     a = np.array(Image.open(path).convert("RGB")).astype(int)
-    m = ~((np.minimum(a[..., 0], a[..., 2]) - a[..., 1]) > 70)
+    m = ~((np.minimum(a[..., 0], a[..., 2]) - a[..., 1]) > key)
     m = np.array(Image.fromarray((m * 255).astype("uint8")).filter(ImageFilter.MedianFilter(5))) > 0
     W = a.shape[1]; res = []
     for i in range(n):
@@ -91,23 +91,32 @@ patch((1000, 440, 1135, 505), -350)
 def put(im, name): im.quantize(256, dither=0).save(G + name + ".png", optimize=True)
 put(bg, "harbor")
 
-# Village square: the house on the right becomes the red-roofed family home; plus a daylight grade.
-sq = Image.open(S + "square.png").convert("RGB"); a = np.array(sq).astype(float); hsv = np.array(sq.convert("HSV")).astype(int)
-m = Image.new("L", sq.size); ImageDraw.Draw(m).polygon([(1262, 170), (1350, 140), (1440, 82), (1712, 112), (1722, 150), (1808, 185), (1800, 214), (1690, 160), (1640, 240), (1340, 205), (1264, 200)], fill=255)
-roof = (np.array(m) > 0) & (hsv[..., 0] > 112) & (hsv[..., 0] < 160) & (hsv[..., 1] > 70) & (hsv[..., 2] > 62)
-v = hsv[..., 2][roof] / 150; a[roof] = np.clip(np.stack([v * 226, v * 106, v * 84], 1), 0, 255)
-put(Image.fromarray(a.astype("uint8")), "bg-square")
+# Villagers: standing views only; heights differ per person. Purple clothes need a stricter key.
+for n, tall in dict(a=100, b=95, c=96, d=83, e=99, g=94).items():
+    sheet = Image.new("RGBA", (FW * 4, FH * 3)); B = bounds(S + f"npc-{n}.png", 3, 100); k = tall / (B[0][3] - B[0][1])
+    for row, b in enumerate(B):
+        q = native(S + f"npc-{n}.png", b, min(FW, round((b[2]-b[0]) * k)), min(FH, round((b[3]-b[1]) * k)), 100)
+        for col in range(4): sheet.paste(q, (col * FW + (FW - q.width) // 2, row * FH + FH - q.height))
+    sheet.save(G + f"npc-{n}.png")
+    native(S + f"face-{n}.png", (0, 0, 1254, 1254), 110, 110, 100).save(G + f"face-{n}.png")
+
+for n in ("hill", "clinic", "square"): put(Image.open(S + n + ".png").convert("RGB"), "bg-" + n)
+a = np.array(Image.open(S + "square.png").convert("RGB")).astype(float)
 put(Image.fromarray(np.clip(a * [.93, 1.1, 1.16] + [4, 8, 10], 0, 255).astype("uint8")), "bg-square-day")
 
-# Haru's room: add the props the script talks about, and a morning version.
-rm = Image.open(S + "room.png").convert("RGB"); d = ImageDraw.Draw(rm); O = (34, 26, 48)
-def cell(x, y, w, h, c): d.rectangle((x, y, x + w * 4 - 1, y + h * 4 - 1), fill=c)
-cell(1324, 208, 13, 13, O); cell(1328, 212, 11, 11, (206, 190, 170)); cell(1336, 220, 7, 7, (92, 132, 146)); cell(1340, 232, 2, 4, (214, 168, 140)); cell(1352, 228, 2, 5, (214, 168, 140)); cell(1340, 228, 2, 1, O); cell(1352, 224, 2, 1, O)
-cell(1436, 240, 18, 6, O); cell(1440, 236, 16, 6, (206, 156, 70)); cell(1448, 228, 12, 4, (222, 176, 88)); cell(1464, 220, 4, 2, (236, 196, 110)); cell(1444, 252, 14, 1, (160, 112, 56))
-cell(372, 92, 18, 22, O); cell(376, 96, 16, 20, (198, 184, 164)); cell(388, 128, 10, 7, (118, 122, 140)); cell(396, 120, 6, 2, (118, 122, 140)); cell(396, 136, 1, 2, O); cell(412, 136, 1, 2, O)
-cell(1488, 300 - 176, 6, 9, O); cell(1492, 128, 4, 7, (206, 198, 184)); cell(1496, 136, 2, 3, (120, 110, 116))
+O = (34, 26, 48)
+def cells(im):
+    d = ImageDraw.Draw(im); return lambda x, y, w, h, c: d.rectangle((x, y, x + w * 4 - 1, y + h * 4 - 1), fill=c)
+fr = Image.open(S + "ferry.png").convert("RGB"); cell = cells(fr)     # the far lighthouse
+cell(1488, 136, 6, 15, O); cell(1492, 140, 4, 14, (236, 214, 196)); cell(1492, 160, 4, 3, (190, 84, 70)); cell(1484, 124, 8, 4, O); cell(1488, 128, 6, 2, (255, 238, 160))
+put(fr, "bg-ferry")
+rm = Image.open(S + "room.png").convert("RGB"); cell = cells(rm)      # photo on the desk, wrapped bowl on the basket
+cell(444, 208, 14, 13, O); cell(448, 212, 12, 11, (206, 190, 170)); cell(456, 220, 8, 7, (92, 132, 146)); cell(460, 232, 2, 4, (214, 168, 140)); cell(472, 228, 2, 5, (214, 168, 140)); cell(460, 228, 2, 1, O); cell(472, 224, 2, 1, O)
+put(rm, "bg-room-late"); clean = np.array(rm).astype(float)
+cell(708, 264, 18, 7, O); cell(712, 260, 16, 7, (206, 156, 70)); cell(720, 252, 12, 4, (222, 176, 88)); cell(736, 244, 4, 2, (236, 196, 110)); cell(716, 280, 14, 1, (160, 112, 56))
 put(rm, "bg-room")
-a = np.array(rm).astype(float); lum = a.mean(2); w = np.zeros(lum.shape, bool); w[85:238, 783:1206] = True
-glass = w & (a[..., 2] > a[..., 0] + 14) | (w & (lum > 150)); day = 255 * (a / 255) ** .68 * [1.06, 1.0, .92]
-g = np.clip(170 + lum[glass] * .5, 0, 236); day[glass] = np.stack([g * .86, g * .98, g], 1)
+a = clean; lum = a.mean(2); day = 255 * (a / 255) ** .66 * [1.05, 1.0, .92]
+w = np.zeros(lum.shape, bool); w[58:256, 776:1110] = True; glass = w & ((a[..., 2] > a[..., 0] + 14) | (lum > 165))
+g = np.clip(165 + lum[glass] * .5, 0, 238); day[glass] = np.stack([g * .84, g * .97, g], 1)
+f = np.zeros(lum.shape, bool); f[362:] = True; f &= a[..., 2] > a[..., 0] + 6; v = np.clip(lum[f] * 1.5 + 40, 0, 255); day[f] = np.clip(np.stack([v * 1.04, v * .76, v * .62], 1), 0, 255)
 put(Image.fromarray(np.clip(day, 0, 255).astype("uint8")), "bg-room-day")
