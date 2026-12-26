@@ -167,8 +167,12 @@ function step(dt) {
   near = null; let bd = 1e9;
   if (mode === 'walk') {
     for (const n of actors()) { let X = n.x, Y = n.y;
-      if (n.shy) { const q = shy[n.id] ??= { i: 0, x: n.shy[0][0], y: n.shy[0][1] }, t = n.shy[q.i]; const a = t[0] - q.x, b = t[1] - q.y, d = Math.hypot(a, b); if (d > 3) { const v = Math.min(d, .5 * dt); q.x += a / d * v; q.y += b / d * v } else if (l > .62 && Math.hypot(q.x - s.x, (q.y - s.y) * 1.2) < 210) { q.i = (q.i + 1) % n.shy.length; toast(n.hint) } X = q.x; Y = q.y; if (d > 3) continue }
-      const d = Math.hypot(X - s.x, (Y - s.y) * 1.2); if (n.node && d < 120 && d - 30 < bd) { bd = d - 30; near = { x: X, y: Y, n: n.n || n.id, node: n.node, npc: 1, h: n.h || 190, lab: '대화' } } }
+      if (n.shy) { const q = shy[n.id] ??= { i: 0, x: n.shy[0][0], y: n.shy[0][1], fear: 0, ran: 0 }, t = n.shy[q.i]; const a = t[0] - q.x, b = t[1] - q.y, d = Math.hypot(a, b); if (d > 3) { const v = Math.min(d, .5 * dt); q.x += a / d * v; q.y += b / d * v } else if (q.ran < 2 && !test(n.calm)) { // only running towards it, for a moment, scares it; after two escapes it is worn out
+          const ex = q.x - s.x, ey = q.y - s.y, away = Math.hypot(ex, ey * 1.2), scare = walk && l > .85 && away >= 120 && away < 250 && ex * x + ey * y > 0;
+          q.fear = Math.max(0, Math.min(1, q.fear + (away < 120 ? -1 : scare ? dt / 330 : -dt / 700)));
+          if (q.fear >= 1) { q.fear = 0; q.ran++; q.i = (q.i + 1) % n.shy.length; toast(q.ran < 2 ? n.hint : '지쳐서 더는 도망가지 못하는 것 같다. 다가가 보자') } }
+        X = q.x; Y = q.y; if (d > 3) continue }
+      const d = Math.hypot(X - s.x, (Y - s.y) * 1.2); const pull = n.shy && !test(n.calm) ? 100 : 30; if (n.node && d < 120 && d - pull < bd) { bd = d - pull; near = { x: X, y: Y, n: n.n || n.id, node: n.node, npc: 1, h: n.h || 190, lab: '대화' } } }
     for (const t of S().things || []) { if (!test(t.if)) continue; const d = Math.hypot(t.x - s.x, (t.y - s.y) * 1.2); if (d < (t.r || 85) && d < bd) { bd = d; near = { ...t, h: 105, lab: t.lab || '조사' } } }
     if ((saveAt += dt) > 2500) { saveAt = 0; save() } }
   const b = $('act'), lab = near ? near.lab : '조사'; b.className = near ? 'on' : ''; if (b.textContent !== lab) b.textContent = lab }
@@ -194,10 +198,12 @@ function draw(dt) {
   if (C.tint) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = C.tint; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'lighter'; g.setTransform(Z, 0, 0, Z, -cam[0] * Z, -cam[1] * Z);
     for (const [x, y, r, col] of C.lights || []) { const R = r * (calm ? 1 : 1 + Math.sin(tm / 700 + x) * .04), q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, col || '#ff9a4466'); q.addColorStop(1, '#00000000'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2) } g.globalCompositeOperation = 'source-over' }
   if (C.mem) { g.setTransform(1, 0, 0, 1, 0, 0); const q = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * .3, cv.width / 2, cv.height / 2, cv.width * .6); q.addColorStop(0, '#c9e6ff10'); q.addColorStop(1, '#e8f3ffd0'); g.fillStyle = q; g.fillRect(0, 0, cv.width, cv.height); g.setTransform(Z, 0, 0, Z, -cam[0] * Z, -cam[1] * Z) }
+  if (mode === 'walk') for (const n of actors()) { const q = n.shy && shy[n.id]; if (!q || !q.fear) continue; // fear gauge
+    g.fillStyle = '#1d1a3a'; g.fillRect(q.x - 44, q.y - 150, 88, 16); g.fillStyle = q.fear > .6 ? '#f4754e' : '#ffd070'; g.fillRect(q.x - 40, q.y - 146, 80 * q.fear, 8) }
   if (mode === 'walk' && near) { const y = near.y - near.h - (calm ? 0 : Math.abs(Math.sin(tm / 300)) * 6); g.font = '26px Jua,sans-serif'; const w = g.measureText(near.n).width + 26; g.fillStyle = '#1d1a3a'; g.fillRect(near.x - w / 2, y - 20, w, 40); g.beginPath(); g.moveTo(near.x - 9, y + 19); g.lineTo(near.x + 9, y + 19); g.lineTo(near.x, y + 31); g.fill(); g.fillStyle = '#ffe9c4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(near.n, near.x, y + 1) } }
 let last = 0; const loop = t => { const dt = Math.min(50, t - last || 16); last = t; step(dt); draw(dt); requestAnimationFrame(loop) };
 size();
 Promise.all(D.images.map(load)).then(() => { titleUI(); requestAnimationFrame(loop) }).catch(n => { $('go').textContent = '그림을 못 불러왔어요. 새로고침해 주세요' });
 window.claude?.hot?.snapshot(() => { if (mode === 'walk') save(); return {} });
-window.game = { D, get s() { return s }, get mode() { return mode }, get near() { return near }, free, step, test, run, link, actors, tap, S };
+window.game = { D, shyAt: id => shy[id], get s() { return s }, get mode() { return mode }, get near() { return near }, free, step, test, run, link, actors, tap, S };
 }
