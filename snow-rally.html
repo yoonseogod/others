@@ -16,7 +16,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .num{font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#hud>*{position:fixed}
+#hud{position:fixed;inset:0}#hud>*{position:absolute}
 /* 랩 타임 */
 #time{left:18px;top:16px;background:var(--plate);padding:10px 16px 11px;border-radius:4px;min-width:178px}
 #lap{font-size:38px;font-weight:800;line-height:1}
@@ -31,10 +31,10 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #pace svg{width:40px;height:40px}#pace b{font-size:32px;font-weight:800;line-height:1}#pace span{color:var(--dim)}
 #msg{top:27%;left:0;right:0;text-align:center;font-size:clamp(24px,4.4vw,44px);font-weight:800;text-shadow:0 2px 14px rgba(0,20,40,.75);opacity:0;transition:opacity .25s;pointer-events:none}
 /* 그래픽 토글 패널 */
-#fx{right:18px;top:16px;width:236px;background:var(--plate);border-radius:4px;max-height:calc(100dvh - 210px);display:flex;flex-direction:column}
+#fx{right:18px;top:16px;width:236px;background:var(--plate);border-radius:4px;max-height:calc(100% - 210px);display:flex;flex-direction:column}
 #fxHead{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:42px;padding:0 14px;font-size:17px;font-weight:700}
 #fxHead i{font-style:normal;color:var(--dim);font-weight:500}
-#fxBody{overflow-y:auto;touch-action:pan-y;border-top:1px solid var(--line);padding:5px 6px 8px}
+#fxBody{overflow-y:auto;touch-action:pan-x pan-y;border-top:1px solid var(--line);padding:5px 6px 8px}
 #fx.shut #fxBody{display:none}
 #fxBody .t{display:flex;align-items:center;gap:9px;width:100%;min-height:29px;padding:2px 8px;border-radius:3px;text-align:left;font-size:16px}
 #fxBody .t:hover{background:rgba(255,255,255,.1)}
@@ -64,14 +64,16 @@ body:not(.play) :is(#time,#speed,#map,#pace,#pad){visibility:hidden}
 body.touch #pad{display:block}
 body.touch #speed{width:124px;height:110px;right:auto;left:50%;transform:translateX(-50%);bottom:12px}
 body.touch #map{width:88px;height:88px;bottom:106px}
-@media(max-width:720px),(max-height:480px){
-  #time{left:10px;top:10px;padding:7px 11px;min-width:138px}#lap{font-size:27px}#time dl{font-size:14px;margin-top:3px}
-  #fx{right:10px;top:10px;width:204px;max-height:calc(100dvh - 24px)}#fxBody .t{min-height:34px}
-  #pace{top:112px;padding:3px 12px}#pace svg{width:28px;height:28px}#pace b{font-size:24px}
-}
-@media(max-width:560px) and (orientation:portrait){body.touch #speed{bottom:178px}}
-@media(max-height:700px) and (min-width:721px){#fxBody .t{min-height:24px;font-size:15px}#fxHead{min-height:36px}#all button{min-height:28px}#fx{max-height:calc(100dvh - 190px)}}
-@media(max-height:480px){#pace{top:10px}body.touch #map{bottom:auto;top:108px;left:10px}}
+/* 화면 크기별 배치: resize()가 실제 게임 화면 크기(회전 후)로 클래스를 붙인다 */
+body.small #time{left:10px;top:10px;padding:7px 11px;min-width:138px}body.small #lap{font-size:27px}body.small #time dl{font-size:14px;margin-top:3px}
+body.small #fx{right:10px;top:10px;width:204px;max-height:calc(100% - 20px)}body.small #fxBody .t{min-height:34px}
+body.small #pace{top:112px;padding:3px 12px}body.small #pace svg{width:28px;height:28px}body.small #pace b{font-size:24px}
+body.mid #fxBody .t{min-height:24px;font-size:15px}body.mid #fxHead{min-height:36px}body.mid #all button{min-height:28px}body.mid #fx{max-height:calc(100% - 190px)}
+body.low #pace{top:10px}body.low.touch #map{bottom:auto;top:108px;left:10px}
+body.low #fx:not(.shut){width:404px;z-index:5}body.low #fxList{display:grid;grid-template-columns:1fr 1fr}
+body.low #intro{padding-bottom:22px}body.low #intro h1{font-size:50px}body.low #intro p{margin:8px 0 14px;font-size:16px}
+/* 휴대폰을 세로로 들면 게임 전체를 90도 돌려 항상 가로로 보여 준다 */
+body.turn{position:fixed;top:0;left:100%;transform-origin:0 0;transform:rotate(90deg)}
 </style>
 </head>
 <body>
@@ -774,7 +776,10 @@ $('fx').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.
    14. 화면 크기와 자동 해상도
    ===================================================================== */
 let scale=1,W=1,H=1;
-function resize(){W=max(1,innerWidth);H=max(1,innerHeight);const pr=min(devicePixelRatio||1,Q.dpr);renderer.setPixelRatio(pr);renderer.setSize(W,H,false);
+function resize(){const iw=max(1,innerWidth),ih=max(1,innerHeight),turn=TOUCH&&ih>iw,B=document.body;W=turn?ih:iw;H=turn?iw:ih;
+  B.classList.toggle('turn',turn);B.style.width=turn?W+'px':'';B.style.height=turn?H+'px':'';
+  B.classList.toggle('small',W<=720||H<=480);B.classList.toggle('low',H<=480&&W>480);B.classList.toggle('mid',H>480&&H<=700&&W>720);
+  const pr=min(devicePixelRatio||1,Q.dpr);renderer.setPixelRatio(pr);renderer.setSize(W,H,false);
   const w=max(2,Math.round(W*pr*scale)),h=max(2,Math.round(H*pr*scale));sceneRT.setSize(w,h);compRT.setSize(w,h);const fw=w>>1||1,fh=h>>1||1;fxRT.setSize(fw,fh);reflRT.setSize(max(1,w*Q.refl|0),max(1,h*Q.refl|0));
   F.uRes.value.set(w,h);F.uFxRes.value.set(fw,fh);ptU.uH.value=h*.9;camera.aspect=W/H}
 addEventListener('resize',resize);resize();
@@ -797,7 +802,8 @@ addEventListener('keyup',e=>{const k=KEYS[e.code];if(k)inp[k]=0});
 const clearInp=()=>{for(const k in inp)inp[k]=0;document.querySelectorAll('#pad .on').forEach(b=>b.classList.remove('on'))};
 addEventListener('blur',clearInp);document.addEventListener('visibilitychange',clearInp);addEventListener('contextmenu',e=>e.preventDefault());
 for(const b of document.querySelectorAll('#pad [data-k]')){const set=v=>e=>{e.preventDefault();inp[b.dataset.k]=v;b.classList.toggle('on',!!v)};b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);set(1)(e)});for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,set(0))}
-$('tr').onclick=()=>reset();$('go').onclick=()=>start();
+$('tr').onclick=()=>reset();$('go').onclick=()=>{start();if(TOUCH)goLandscape()};
+async function goLandscape(){try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation.lock('landscape')}catch{}} // 지원하지 않으면 body.turn 회전으로 대신한다
 addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!TOUCH)document.body.classList.add('touch')});
 
 /* =====================================================================
