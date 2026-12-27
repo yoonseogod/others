@@ -558,28 +558,33 @@ const wheels=[];let brakeMat,headLight;
    8. 차량 물리
    ===================================================================== */
 const inp={left:0,right:0,gas:0,brake:0,hand:0};
-const S={x:0,z:0,y:0,vy:0,h:0,vx:0,vz:0,r:0,steer:0,pitch:0,roll:0,ax:0,ay:0,idx:0,lat:0,off:0,speed:0,vF:0,vL:0,air:false,ice:false,shake:0};
+const S={x:0,z:0,y:0,vy:0,h:0,vx:0,vz:0,r:0,steer:0,pitch:0,roll:0,ax:0,ay:0,idx:0,lat:0,off:0,speed:0,vF:0,vL:0,air:false,ice:false,shake:0,want:0,gas:0,hb:0,drift:0,camB:0};
 const DT=1/120;
-function placeCar(s,lat=0){const i=mod(Math.round(s),N);Object.assign(S,{x:T.x[i]+T.tz[i]*lat,z:T.z[i]-T.tx[i]*lat,h:atan2(T.tx[i],T.tz[i]),vx:0,vz:0,vy:0,r:0,steer:0,ax:0,ay:0});S.y=groundY(S.x,S.z);for(const w of wheels)w.py=null}
+function placeCar(s,lat=0){const i=mod(Math.round(s),N);Object.assign(S,{x:T.x[i]+T.tz[i]*lat,z:T.z[i]-T.tx[i]*lat,h:atan2(T.tx[i],T.tz[i]),vx:0,vz:0,vy:0,r:0,steer:0,ax:0,ay:0,want:0,gas:0,hb:0,drift:0,camB:0});S.y=groundY(S.x,S.z);for(const w of wheels)w.py=null}
 function physics(dt){
   const fx=sin(S.h),fz=cos(S.h),lx=fz,lz=-fx;let vF=S.vx*fx+S.vz*fz,vL=S.vx*lx+S.vz*lz;const sp=hypot(vF,vL),av=abs(vF);
   const t=near(S.x,S.z);S.idx=t.i;S.trackS=t.s;S.lat=t.lat;const onLake=lakeD(S.x,S.z)<1.0;S.ice=onLake;
   S.off=onLake?0:sstep(HALF+.5,HALF+3.2,t.d);
   // 조향: 속도가 높을수록 조향각을 줄이고, 미끄러질 때 카운터 스티어를 조금 보조
-  const want=inp.left-inp.right,maxS=lerp(.54,.13,sstep(3,31,av));let tgt=want*maxS;
-  if(sp>5&&vF>0)tgt+=clamp(atan2(vL,vF)*.42,-.32,.32);
-  S.steer+=(clamp(tgt,-.6,.6)-S.steer)*min(1,dt*(want?7:10));
+  // 키보드의 0/1 입력을 부드럽게 이어 준다. 핸드브레이크는 빨리 걸리고 천천히 풀려 접지력이 서서히 돌아온다
+  const ease=(k,to,up,dn)=>S[k]+=(to-S[k])*(1-exp(-dt*(abs(to)>abs(S[k])?up:dn)));
+  ease('want',inp.left-inp.right,7,5);ease('gas',inp.gas,8,4);ease('hb',inp.hand,9,1.9);
+  const want=S.want,beta=vF>2?atan2(vL,vF):0; // beta: 차체와 진행 방향 사이의 각도(드리프트 각)
+  ease('drift',S.air||sp<5||vF<2?0:max(sstep(.10,.30,abs(beta)),inp.hand*min(1,abs(want)*1.5)),6,2.6);
+  const maxS=lerp(.54,.13,sstep(3,31,av));let tgt=want*maxS;
+  if(sp>5&&vF>0)tgt+=clamp(beta*lerp(.42,.75,S.drift),-.5,.5);
+  S.steer+=(clamp(tgt,-.6,.6)-S.steer)*min(1,dt*9);
   // 접지력
   let mu=onLake?.42:lerp(1.12,.70,S.off);if(S.air)mu*=.06;
   const gN=9.8*.5,A=1.27,B=1.25,dir=vF<-.3?-1:1,mag=a=>sin(1.45*Math.atan(7.5*a));
   const low=sstep(.6,4,sp),af=atan2(vL+A*S.r,max(av,.8))-S.steer*dir,ar=atan2(vL-B*S.r,max(av,.8));
-  const muR=mu*(inp.hand?.36:1.16-.10*inp.gas*sstep(6,20,av));
+  const muR=mu*lerp(1.16-.10*S.gas*sstep(6,20,av),.50,max(S.hb,S.drift*.55));
   let Ff=-mu*gN*mag(af),Fr=-muR*gN*mag(ar);
   // 구동/제동
   let a=0;const trac=S.air?0:onLake?.45:1;
-  if(inp.gas)a+=(vF<-.5?12:10.2*(1-sq(clamp(av/50)))*lerp(1,.62,S.off))*trac;
+  if(S.gas>.02)a+=S.gas*(vF<-.5?12:(10.2+S.drift*2.2)*(1-sq(clamp(av/50)))*lerp(1,.62,S.off))*trac;
   if(inp.brake)a-=(vF>.6?11.5*min(1,mu):(vF>-9?5:0))*trac;
-  if(inp.hand&&av>.2)a-=Math.sign(vF)*4.2*trac;
+  if(inp.hand&&av>.2)a-=Math.sign(vF)*lerp(5,2,S.drift)*trac;
   if(!inp.gas&&!inp.brake)a-=Math.sign(vF)*min(av/dt,1.1);
   a-=vF*av*.0018+vF*.03;
   // 깊은 눈밭 저항
@@ -589,7 +594,9 @@ function physics(dt){
   // 경사
   const g1=groundY(S.x+fx*1.3,S.z+fz*1.3),g0=groundY(S.x-fx*1.3,S.z-fz*1.3),sl=S.air?0:clamp((g1-g0)/2.6,-.5,.5);
   S.vx+=(fx*(aF-9.8*sl*.75)+lx*aL)*dt;S.vz+=(fz*(aF-9.8*sl*.75)+lz*aL)*dt;
-  S.r+=(A*Ff*cs-B*Fr)/1.75*dt;S.r-=S.r*(S.air?.3:2.3)*dt;
+  S.r+=(A*Ff*cs-B*Fr)/1.75*dt;S.r-=S.r*(S.air?.3:lerp(2.3,.6,S.drift))*dt;
+  // 드리프트 유지: 조향으로 목표 각도(최대 약 37도)를 정하고 차체 회전을 그쪽으로 부드럽게 이끈다. 조향을 놓으면 서서히 펴진다
+  if(S.drift>.01&&!S.air){const goal=-want*lerp(.42,.64,max(S.hb,S.gas*.6)),rt=clamp(aL/max(sp,6)+(beta-goal)*2.6,-2.1,2.1);S.r+=(rt-S.r)*(1-exp(-dt*7.5*S.drift))}
   if(low<1){ // 저속에서는 운동학 모델로 섞어 떨림을 막는다
     const kr=vF*Math.tan(S.steer)/(A+B);S.r=lerp(S.r,kr,(1-low)*min(1,dt*20));const vl=S.vx*lx+S.vz*lz,c=(1-low)*min(1,dt*18);S.vx-=lx*vl*c;S.vz-=lz*vl*c}
   if(!inp.gas&&!inp.brake&&sp<.25){S.vx*=.9;S.vz*=.9}
@@ -854,10 +861,10 @@ const cam={p:new V3(),l:new V3(),h:0,fov:58};let camSnap=true,introA=0,ready=fal
 function updateCamera(dt){
   const asp=W/H,base=asp<1?74:56;
   if(!playing){introA+=dt*.10;const a=S.h+PI+.62+sin(introA)*.30,r=asp<1?8.6:6.6;cam.p.set(S.x+sin(a)*r,S.y+1.55,S.z+cos(a)*r);const o=asp<1?.2:1.5;cam.l.set(S.x+sin(S.h)*o,S.y+(asp<1?.2:.95),S.z+cos(S.h)*o);cam.h=S.h;cam.fov=base}
-  else{const sp=S.speed;let vh=S.h;if(S.vF>3)vh=S.h+clamp(atan2(S.vL,S.vF),-.7,.7)*.55;let d=mod(vh-cam.h+PI,2*PI)-PI;cam.h+=d*(camSnap?1:1-exp(-dt*(3.2+sp*.09)));
+  else{const sp=S.speed;let vh=S.h;if(S.vF>3){S.camB+=(clamp(atan2(S.vL,S.vF),-.8,.8)-S.camB)*(1-exp(-dt*7));vh=S.h+S.camB*.72}else S.camB*=exp(-dt*5);let d=mod(vh-cam.h+PI,2*PI)-PI;cam.h+=d*(camSnap?1:1-exp(-dt*(3.2+sp*.09)));
     const r=6.1+sp*.028,tx=S.x-sin(cam.h)*r,tz=S.z-cos(cam.h)*r,ty=max(S.y+2.15,groundY(tx,tz)+1.0),k=camSnap?1:1-exp(-dt*14),ky=camSnap?1:1-exp(-dt*6);
     cam.p.x+=(tx-cam.p.x)*k;cam.p.z+=(tz-cam.p.z)*k;cam.p.y+=(ty-cam.p.y)*ky;
-    const L=new V3(S.x+sin(S.h)*3.2,S.y+1.12,S.z+cos(S.h)*3.2);cam.l.lerp(L,camSnap?1:1-exp(-dt*16));cam.fov+=(base+min(18,sp*.42)-cam.fov)*(1-exp(-dt*3))}
+    const lh=S.h+S.camB*.5,L=new V3(S.x+sin(lh)*3.2,S.y+1.12,S.z+cos(lh)*3.2);cam.l.lerp(L,camSnap?1:1-exp(-dt*16));cam.fov+=(base+min(18,sp*.42)-cam.fov)*(1-exp(-dt*3))}
   camera.position.copy(cam.p);S.shake*=exp(-dt*6);const sh=S.shake*.16+(S.off*.012+.003)*min(1,S.speed*.06),t=U.uTime.value;camera.position.x+=sin(t*71)*sh;camera.position.y+=sin(t*83+1)*sh;
   camera.lookAt(cam.l);camera.fov=cam.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()}
 const VP=new M4(),prevVP=new M4();let first=true;
