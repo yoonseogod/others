@@ -585,7 +585,7 @@ function physics(dt){
   let Ff=-mu*gN*mag(af),Fr=-muR*gN*mag(ar);
   // 구동/제동
   let a=0;const trac=S.air?0:onLake?.45:1;
-  if(S.gas>.02)a+=S.gas*(vF<-.5?12:(10.2+S.drift*2.2)*(1-sq(clamp(av/50)))*lerp(1,.62,S.off))*trac;
+  if(S.gas>.02)a+=S.gas*(vF<-.5?12:(7.8+S.drift*2)*(1-sq(clamp(av/36)))*lerp(1,.62,S.off))*trac;
   if(inp.brake)a-=(vF>.6?11.5*min(1,mu):(vF>-9?5:0))*trac;
   if(inp.hand&&av>.2)a-=Math.sign(vF)*lerp(5,2,S.drift)*trac;
   if(!inp.gas&&!inp.brake)a-=Math.sign(vF)*min(av/dt,1.1);
@@ -819,7 +819,7 @@ addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){auto=true;documen
 let auto=TOUCH,stuck=0,lost=0;
 function autoDrive(dt){
   if(inp.left&&inp.right){inp.gas=0;inp.brake=1;stuck=0;return} // 양쪽 화살표 = 브레이크
-  let vm=60;for(let j=0;j<80;j+=4)vm=min(vm,sqrt(11/max(abs(T.k[(S.idx+j)%N]),.002)+13*max(0,j-5))); // 앞 80m 곡률로 정한 적정 속도
+  let vm=19.5;for(let j=0;j<80;j+=4)vm=min(vm,sqrt(8.5/max(abs(T.k[(S.idx+j)%N]),.002)+10*max(0,j-5))); // 앞 80m 곡률로 정한 적정 속도. 직선에서도 약 70km/h 까지만
   inp.gas=S.speed<vm||S.drift>.4?1:0;inp.brake=S.speed>vm+2&&S.drift<.4?1:0;
   stuck=S.speed<1.5?stuck+dt:0;lost=S.off>.9||lap.wrong>1?lost+dt:0;
   if(stuck>1.8||lost>3.5){stuck=lost=0;reset();msg('코스로 복귀',1)}}
@@ -827,7 +827,7 @@ function autoDrive(dt){
 /* =====================================================================
    16. 랩 타임, HUD
    ===================================================================== */
-const SEC=8,KEY='snow-rally-best-v1';
+const SEC=8,KEY='snow-rally-best-v2';
 const lap={t:0,on:false,next:0,best:null,last:null,safe:N-14,wrong:0};
 try{const b=+localStorage.getItem(KEY);if(b>0)lap.best=b}catch{}
 const fmt=t=>{const c=floor(t*100);return floor(c/6000)+':'+String(floor(c/100)%60).padStart(2,'0')+'.'+String(c%100).padStart(2,'0')};
@@ -863,29 +863,33 @@ function updateGhost(){ghost.visible=false;if(!lap.on||replay.length<2||lap.t>re
 /* --- 소리: 음원 파일 없이 Web Audio 로 엔진, 노면, 충돌음을 합성한다 --- */
 let muted=false,au=null;try{muted=localStorage.getItem('snow-rally-mute')==='1'}catch{}
 function enableAudio(){if(muted||paused)return;
-  try{if(!au){const ctx=new(window.AudioContext||window.webkitAudioContext)(),out=ctx.createGain(),comp=ctx.createDynamicsCompressor();out.gain.value=.32;out.connect(comp);comp.connect(ctx.destination);
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} // 아이폰 무음 스위치가 켜져 있어도 들리게(iOS 16.4+)
+  try{if(!au){const ctx=new(window.AudioContext||window.webkitAudioContext)(),out=ctx.createGain(),comp=ctx.createDynamicsCompressor();out.gain.value=.8;out.connect(comp);comp.connect(ctx.destination);
       const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
       const voice=(type,cut)=>{const g=ctx.createGain(),f=ctx.createBiquadFilter();g.gain.value=0;f.frequency.value=cut;let s;if(type==='noise'){s=ctx.createBufferSource();s.buffer=nb;s.loop=true}else{s=ctx.createOscillator();s.type=type}s.connect(f);f.connect(g);g.connect(out);s.start();return{s,vol:g.gain,cut:f.frequency}};
-      au={ctx,out,bass:voice('triangle',400),motor:voice('sawtooth',700),road:voice('noise',900),bump:voice('noise',260),gear:0}}
+      au={ctx,out,bass:voice('triangle',400),motor:voice('sawtooth',700),road:voice('noise',900),bump:voice('noise',900),growl:voice('sawtooth',1500),whine:voice('square',2600),gear:0};
+      const t=ctx.currentTime,g=au.bump.vol;g.setValueAtTime(.5,t);g.exponentialRampToValueAtTime(.0001,t+.5)} // 시동 소리
     if(au.ctx.state!=='running')au.ctx.resume().catch(()=>{})}catch{}}
 function hit(v){if(!au||muted)return;const t=au.ctx.currentTime,g=au.bump.vol;g.cancelScheduledValues(t);g.setValueAtTime(min(1,v/14),t);g.exponentialRampToValueAtTime(.0001,t+.26)}
 const GEARS=[38,66,96,128,156,200];
 function updateAudio(){if(!au||muted)return;const t=au.ctx.currentTime,k=abs(S.vF)*3.6,set=(p,v)=>p.setTargetAtTime(v,t,.055);
   const old=au.gear;while(au.gear<5&&k>GEARS[au.gear])au.gear++;while(au.gear&&k<GEARS[au.gear-1]-5)au.gear--;if(old!==au.gear)hit(2.2); // 5km/h 여유를 둬 변속음이 반복되지 않게
   const slip=clamp(abs(S.vL)/8+S.hb*.5),rpm=clamp(950+6100*k/GEARS[au.gear]+S.gas*390+abs(S.vL)*60,950,7850);
-  set(au.bass.s.frequency,rpm/60);set(au.motor.s.frequency,rpm/30);set(au.motor.cut,350+rpm*.11+450*S.gas);set(au.bass.vol,.21+.17*S.gas);set(au.motor.vol,.055+.085*S.gas);
+  set(au.bass.s.frequency,rpm/60);set(au.motor.s.frequency,rpm/30);set(au.motor.cut,350+rpm*.11+450*S.gas);set(au.bass.vol,.13+.08*S.gas);set(au.motor.vol,.09+.08*S.gas);
+  // 휴대폰 스피커는 350Hz 아래를 거의 못 내므로 엔진의 중고음 배음을 따로 얹는다
+  set(au.growl.s.frequency,rpm/15);set(au.growl.cut,900+rpm*.25);set(au.growl.vol,.10+.10*S.gas);set(au.whine.s.frequency,rpm/7.5);set(au.whine.vol,.018+.022*S.gas);
   set(au.road.cut,450+S.speed*25+slip*2000+(S.ice?1000:0));set(au.road.vol,S.air?0:clamp(S.speed/15)*(.13+slip*.36+S.off*.26))}
 
 /* --- 시점, 소리, 일시정지 버튼 --- */
 let hood=false;const press=(id,v,l)=>{$(id).setAttribute('aria-pressed',v);$(id).setAttribute('aria-label',l)};
 function setView(v){if(!playing||paused)return;hood=v;camSnap=true;press('view',v,v?'추적 시점':'보닛 시점')}
-function setMute(v){muted=v;try{localStorage.setItem('snow-rally-mute',v?'1':'0')}catch{}if(au)au.out.gain.value=v?0:.32;$('sndP').setAttribute('d',v?'M16 9l6 6M22 9l-6 6':'M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11');press('sound',v,v?'소리 켜기':'소리 끄기');if(!v&&playing)enableAudio()}
+function setMute(v){muted=v;try{localStorage.setItem('snow-rally-mute',v?'1':'0')}catch{}if(au)au.out.gain.value=v?0:.8;$('sndP').setAttribute('d',v?'M16 9l6 6M22 9l-6 6':'M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11');press('sound',v,v?'소리 켜기':'소리 끄기');if(!v&&playing)enableAudio()}
 function setPause(v){if(!playing||v===paused)return;paused=v;clearInp();$('pauP').setAttribute('d',v?'M7 4l13 8-13 8z':'M8 5v14M16 5v14');press('pause',v,v?'계속하기':'일시정지');
   if(v){au?.ctx.suspend().catch(()=>{});msg('일시정지',1)}else{enableAudio();msgT=0}} // 멈춘 동안에는 hud()가 돌지 않아 문구가 계속 남는다
 $('view').onclick=()=>setView(!hood);$('sound').onclick=()=>setMute(!muted);$('pause').onclick=()=>setPause(!paused);setMute(muted);
 $('tools').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.blur?.(),0));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)}); // 앱을 벗어나면 자동으로 멈춘다
-addEventListener('pointerdown',()=>{if(playing&&!paused)enableAudio()}); // 전화 등으로 끊긴 소리를 되살린다
+for(const e of['pointerdown','touchend','click'])addEventListener(e,()=>{if(playing&&!paused)enableAudio()}); // 전화 등으로 끊긴 소리를 되살린다
 
 const pol=(a,r)=>[95+cos(a)*r,92+sin(a)*r],A0=PI*.80,A1=PI*2.20,arc=(a,b,r)=>{const p=pol(a,r),q=pol(b,r);return`M${p}A${r} ${r} 0 ${b-a>PI?1:0} 1 ${q}`};
 $('arcBg').setAttribute('d',arc(A0,A1,80));$('ticks').innerHTML=Array.from({length:10},(_,i)=>{const a=lerp(A0,A1,i/9),p=pol(a,71),q=pol(a,i%3?66:62);return`<path d="M${p}L${q}"/>`}).join('');
@@ -916,7 +920,7 @@ function updateCamera(dt){
   else{const sp=S.speed;let vh=S.h;if(S.vF>3){S.camB+=(clamp(atan2(S.vL,S.vF),-.8,.8)-S.camB)*(1-exp(-dt*7));vh=S.h+S.camB*.72}else S.camB*=exp(-dt*5);let d=mod(vh-cam.h+PI,2*PI)-PI;cam.h+=d*(camSnap?1:1-exp(-dt*(3.2+sp*.09)));
     const r=6.1+sp*.028,tx=S.x-sin(cam.h)*r,tz=S.z-cos(cam.h)*r,ty=max(S.y+2.15,groundY(tx,tz)+1.0),k=camSnap?1:1-exp(-dt*14),ky=camSnap?1:1-exp(-dt*6);
     cam.p.x+=(tx-cam.p.x)*k;cam.p.z+=(tz-cam.p.z)*k;cam.p.y+=(ty-cam.p.y)*ky;
-    const lh=S.h+S.camB*.5,L=new V3(S.x+sin(lh)*3.2,S.y+1.12,S.z+cos(lh)*3.2);cam.l.lerp(L,camSnap?1:1-exp(-dt*16));cam.fov+=(base+min(18,sp*.42)-cam.fov)*(1-exp(-dt*3))}
+    const lh=S.h+S.camB*.5,L=new V3(S.x+sin(lh)*3.2,S.y+1.12,S.z+cos(lh)*3.2);cam.l.lerp(L,camSnap?1:1-exp(-dt*16));cam.fov+=(base+min(9,sp*.28)-cam.fov)*(1-exp(-dt*3))}
   camera.position.copy(cam.p);S.shake*=exp(-dt*6);const sh=S.shake*.16+(S.off*.012+.003)*min(1,S.speed*.06),t=U.uTime.value;camera.position.x+=sin(t*71)*sh;camera.position.y+=sin(t*83+1)*sh;
   if(playing&&hood){camera.position.set(sin(t*71)*sh,1.32+sin(t*83+1)*sh,.56).applyQuaternion(car.quaternion).add(car.position);cam.l.set(0,.65,14).applyQuaternion(car.quaternion).add(car.position)}
   camera.lookAt(cam.l);camera.fov=cam.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()}
