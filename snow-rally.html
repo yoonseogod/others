@@ -56,14 +56,13 @@ body.play #intro{opacity:0;pointer-events:none;visibility:hidden;transition:opac
 body:not(.play) :is(#time,#speed,#map,#pace,#pad){visibility:hidden}
 /* 터치 조작 */
 #pad{display:none;inset:auto 0 0 0;height:0}
-#pad button{position:absolute;bottom:22px;width:68px;height:68px;border-radius:50%;background:rgba(9,20,32,.5);border:2px solid rgba(255,255,255,.4);font-weight:700;font-size:16px}
+#pad button{position:absolute;bottom:20px;width:88px;height:88px;border-radius:50%;background:rgba(9,20,32,.5);border:2px solid rgba(255,255,255,.4);font-weight:700;font-size:18px}
 #pad button.on{background:var(--hot)}
-#pad svg{width:26px;height:26px;display:block;margin:auto}
-[data-k=left]{left:16px}[data-k=right]{left:96px}[data-k=gas]{right:16px}[data-k=brake]{right:96px}
-#pad [data-k=hand]{right:16px;bottom:102px;width:60px;height:60px}#pad #tr{right:92px;bottom:102px;width:60px;height:60px}
+#pad svg{width:34px;height:34px;display:block;margin:auto}
+[data-k=left]{left:18px}[data-k=right]{left:122px}#pad [data-k=hand]{right:22px;width:104px;height:104px}
 body.touch #pad{display:block}
 body.touch #speed{width:124px;height:110px;right:auto;left:50%;transform:translateX(-50%);bottom:12px}
-body.touch #map{width:88px;height:88px;bottom:106px}
+body.touch #map{width:88px;height:88px;bottom:124px}
 /* 화면 크기별 배치: resize()가 실제 게임 화면 크기(회전 후)로 클래스를 붙인다 */
 body.small #time{left:10px;top:10px;padding:7px 11px;min-width:138px}body.small #lap{font-size:27px}body.small #time dl{font-size:14px;margin-top:3px}
 body.small #fx{right:10px;top:10px;width:204px;max-height:calc(100% - 20px)}body.small #fxBody .t{min-height:34px}
@@ -90,7 +89,7 @@ body.turn{position:fixed;top:0;left:100%;transform-origin:0 0;transform:rotate(9
   <section id="fx" aria-label="그래픽 설정"><button id="fxHead" aria-expanded="true"><span>그래픽 효과</span><i id="fxInfo" class="num"></i></button><div id="fxBody"><div id="fxList"></div><div id="all"><button data-all="1">모두 켜기</button><button data-all="0">모두 끄기</button></div></div></section>
   <div id="pad">
     <button data-k="left" aria-label="왼쪽"><svg viewBox="0 0 24 24" fill="#fff"><path d="M17 3v18L4 12z"/></svg></button><button data-k="right" aria-label="오른쪽"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3v18l13-9z"/></svg></button>
-    <button data-k="brake">제동</button><button data-k="gas">가속</button><button data-k="hand">핸드</button><button id="tr">리셋</button></div>
+    <button data-k="hand">드리프트</button></div>
 </div>
 <script type="module">
 /* =====================================================================
@@ -106,7 +105,7 @@ const {Vector2:V2,Vector3:V3,Vector4:V4,Matrix4:M4,Color}=THREE;
 const TOUCH=matchMedia('(pointer:coarse)').matches;
 const Q=TOUCH?{trees:1400,shadow:1024,spray:320,flakes:900,samples:2,trail:1024,refl:.35,dpr:1.25}
              :{trees:3000,shadow:2048,spray:800,flakes:2600,samples:4,trail:2048,refl:.5,dpr:1.5};
-if(TOUCH){document.body.classList.add('touch');document.querySelector('#intro p').textContent='화면의 버튼으로 운전합니다. 핸드 버튼은 핸드브레이크, 리셋 버튼은 코스 복귀입니다. 오른쪽 위에서 그래픽 효과를 하나씩 끄고 켤 수 있습니다.'}
+if(TOUCH){document.body.classList.add('touch');document.querySelector('#intro p').textContent='가속은 자동입니다. 왼손으로 방향을 잡고, 코너에서 드리프트 버튼을 누르세요. 화살표 두 개를 함께 누르면 브레이크입니다.'}
 
 /* =====================================================================
    1. 수학 / 노이즈 유틸
@@ -801,7 +800,7 @@ const KEYS={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',
 let playing=false;
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=KEYS[e.code];
   if(document.activeElement?.matches?.('button:focus-visible')&&e.code==='Space')return;
-  if(k){e.preventDefault();if(!playing&&ready)start();inp[k]=1;return}
+  if(k){e.preventDefault();if(!playing&&ready)start();if(k==='gas'||k==='brake')auto=false;inp[k]=1;return}
   if(e.repeat)return;if(e.code==='KeyR')reset();
   const i=HOT.indexOf(e.key);if(i>=0&&e.key.length===1)setFX(FX[i][0],!fxState[FX[i][0]]);
   if(e.code==='KeyG')shut(!$('fx').classList.contains('shut'))});
@@ -809,9 +808,17 @@ addEventListener('keyup',e=>{const k=KEYS[e.code];if(k)inp[k]=0});
 const clearInp=()=>{for(const k in inp)inp[k]=0;document.querySelectorAll('#pad .on').forEach(b=>b.classList.remove('on'))};
 addEventListener('blur',clearInp);document.addEventListener('visibilitychange',clearInp);addEventListener('contextmenu',e=>e.preventDefault());
 for(const b of document.querySelectorAll('#pad [data-k]')){const set=v=>e=>{e.preventDefault();inp[b.dataset.k]=v;b.classList.toggle('on',!!v)};b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);set(1)(e)});for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,set(0))}
-$('tr').onclick=()=>reset();$('go').onclick=()=>{start();if(TOUCH)goLandscape()};
+$('go').onclick=()=>{start();if(TOUCH)goLandscape()};
 async function goLandscape(){try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation.lock('landscape')}catch{}} // 지원하지 않으면 body.turn 회전으로 대신한다
-addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!TOUCH)document.body.classList.add('touch')});
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){auto=true;document.body.classList.add('touch')}});
+/* 터치 자동 운전 보조: 가속·코너 감속·코스 복귀를 맡고, 플레이어는 조향과 드리프트만 한다 */
+let auto=TOUCH,stuck=0,lost=0;
+function autoDrive(dt){
+  if(inp.left&&inp.right){inp.gas=0;inp.brake=1;stuck=0;return} // 양쪽 화살표 = 브레이크
+  let vm=60;for(let j=0;j<80;j+=4)vm=min(vm,sqrt(11/max(abs(T.k[(S.idx+j)%N]),.002)+13*max(0,j-5))); // 앞 80m 곡률로 정한 적정 속도
+  inp.gas=S.speed<vm||S.drift>.4?1:0;inp.brake=S.speed>vm+2&&S.drift<.4?1:0;
+  stuck=S.speed<1.5?stuck+dt:0;lost=S.off>.9||lap.wrong>1?lost+dt:0;
+  if(stuck>1.8||lost>3.5){stuck=lost=0;reset();msg('코스로 복귀',1)}}
 
 /* =====================================================================
    16. 랩 타임, HUD
@@ -883,7 +890,7 @@ function renderFrame(dt){
   prevVP.copy(VP);first=camSnap=false}
 let acc=0,lastT=0;
 function tick(dt){U.uTime.value+=dt;
-  if(playing){acc=min(acc+dt,.1);while(acc>=DT){physics(DT);lapLogic(DT);layTracks();acc-=DT}if(S.cones){drawCones(true);cones.forEach((c,i)=>{if(c.dirty){c.live=true;c.dirty=false;drawCones(true);c.live=false}});S.cones=false}}
+  if(playing){if(auto)autoDrive(dt);acc=min(acc+dt,.1);while(acc>=DT){physics(DT);lapLogic(DT);layTracks();acc-=DT}if(S.cones){drawCones(true);cones.forEach((c,i)=>{if(c.dirty){c.live=true;c.dirty=false;drawCones(true);c.live=false}});S.cones=false}}
   poseCar(dt);if(fxState.particles)updateSpray(dt);updateCamera(dt);hud(dt)}
 function loop(t){requestAnimationFrame(loop);const ms=t-lastT;lastT=t;const dt=clamp(ms/1000,.001,.1);if(rally.manual)return;tick(dt);renderFrame(dt);if(playing)adapt(ms)}
 const rally=window.rally={S,T,N,inp,lap,cam,corners,setFX,placeCar,tick,renderFrame,start,renderer,camera,sun,scene,resize,surf,groundY,lakeD,manual:false};
