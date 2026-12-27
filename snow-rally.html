@@ -72,6 +72,8 @@ body.low #pace{top:10px}body.low.touch #map{bottom:auto;top:108px;left:10px}
 body.low #fx:not(.shut){width:404px;z-index:5}body.low #fxList{display:grid;grid-template-columns:1fr 1fr}
 body.low #intro{padding-bottom:22px}body.low #intro h1{font-size:50px}body.low #intro p{margin:8px 0 14px;font-size:16px}
 /* 휴대폰을 세로로 들면 게임 전체를 90도 돌려 항상 가로로 보여 준다 */
+#tools{right:18px;top:66px;display:flex;gap:6px}#tools button{width:42px;height:42px;border-radius:4px;background:var(--plate);display:grid;place-items:center}#tools button:hover{background:rgba(9,20,32,.92)}#tools svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tools [aria-pressed=true]{background:var(--hot)}body.small #tools{top:58px;right:10px}#fx:not(.shut)~#tools{top:16px;right:262px;flex-direction:column}body.small #fx:not(.shut)~#tools,body:not(.play) #tools{display:none}
 body.turn{position:fixed;top:0;left:100%;transform-origin:0 0;transform:rotate(90deg)}
 </style>
 </head>
@@ -85,8 +87,9 @@ body.turn{position:fixed;top:0;left:100%;transform-origin:0 0;transform:rotate(9
     <g fill="#fff" text-anchor="middle" font-weight="800"><text id="kmh" class="num" x="95" y="112" font-size="62">0</text><text x="95" y="133" font-size="16" font-weight="500">km/h</text><text id="gear" x="95" y="160" font-size="24">N</text></g></svg></div>
   <canvas id="map" width="300" height="300"></canvas>
   <div id="msg" role="status"></div>
-  <div id="intro"><h1>설원 랠리</h1><p>WASD 또는 방향키로 운전, 스페이스바로 핸드브레이크, R 키로 차량 리셋. 숫자 키로 그래픽 효과를 하나씩 끄고 켤 수 있습니다.</p><button id="go" disabled>코스 생성 중</button></div>
+  <div id="intro"><h1>설원 랠리</h1><p>WASD 또는 방향키로 운전, 스페이스바로 핸드브레이크, R 키로 차량 리셋. C 시점 전환, M 소리, P 일시정지, 숫자 키는 그래픽 효과입니다.</p><button id="go" disabled>코스 생성 중</button></div>
   <section id="fx" aria-label="그래픽 설정"><button id="fxHead" aria-expanded="true"><span>그래픽 효과</span><i id="fxInfo" class="num"></i></button><div id="fxBody"><div id="fxList"></div><div id="all"><button data-all="1">모두 켜기</button><button data-all="0">모두 끄기</button></div></div></section>
+  <div id="tools"><button id="view" aria-label="보닛 시점" aria-pressed="false" title="시점 전환 (C)"><svg viewBox="0 0 24 24"><path d="M3 8h12v10H3zM15 12l6-3v8l-6-3"/></svg></button><button id="sound" aria-label="소리 끄기" aria-pressed="false" title="소리 (M)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndP" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button><button id="pause" aria-label="일시정지" aria-pressed="false" title="일시정지 (P)"><svg viewBox="0 0 24 24"><path id="pauP" d="M8 5v14M16 5v14"/></svg></button></div>
   <div id="pad">
     <button data-k="left" aria-label="왼쪽"><svg viewBox="0 0 24 24" fill="#fff"><path d="M17 3v18L4 12z"/></svg></button><button data-k="right" aria-label="오른쪽"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3v18l13-9z"/></svg></button>
     <button data-k="hand">드리프트</button></div>
@@ -114,6 +117,7 @@ const {sin,cos,abs,min,max,exp,floor,sqrt,PI,hypot,atan2}=Math;
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x, lerp=(a,b,t)=>a+(b-a)*t, sq=x=>x*x;
 const sstep=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
 const mod=(a,n)=>((a%n)+n)%n;
+let paused=false,dirty=false; // dirty: 일시정지 중에 한 프레임만 다시 그리라는 표시
 let seed=20;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rr=(a,b)=>a+(b-a)*rnd();
 const hash=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
@@ -611,10 +615,10 @@ function physics(dt){
   // --- 충돌: 가드레일 ---
   const q=near(S.x,S.z),sg=q.lat>0?1:-1,lim=RAIL-.98;
   if(rail[sg>0?0:1][q.i]&&abs(q.lat)>lim&&abs(q.lat)<RAIL+1.2){const nx=T.tz[q.i]*sg,nz=-T.tx[q.i]*sg,vn=S.vx*nx+S.vz*nz,ov=abs(q.lat)-lim;S.x-=nx*ov;S.z-=nz*ov;
-    if(vn>0){S.vx-=nx*vn*1.25;S.vz-=nz*vn*1.25;S.vx*=1-.01*vn;S.vz*=1-.01*vn;if(vn>1.5){S.shake=max(S.shake,min(1,vn*.09));const da=mod(atan2(T.tx[q.i],T.tz[q.i])-S.h+PI,2*PI)-PI;if(abs(da)<1.5)S.r+=clamp(da*vn*.35,-1.4,1.4)}}}
+    if(vn>0){S.vx-=nx*vn*1.25;S.vz-=nz*vn*1.25;S.vx*=1-.01*vn;S.vz*=1-.01*vn;if(vn>1.5){hit(vn);S.shake=max(S.shake,min(1,vn*.09));const da=mod(atan2(T.tx[q.i],T.tz[q.i])-S.h+PI,2*PI)-PI;if(abs(da)<1.5)S.r+=clamp(da*vn*.35,-1.4,1.4)}}}
   // 나무·바위
   const cx=floor(S.x/10),cz=floor(S.z/10);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const l=colGrid.get((cx+i)*1000+cz+j);if(l)for(const c of l)for(const o of[-1.1,0,1.1]){const px=S.x+sin(S.h)*o,pz=S.z+cos(S.h)*o,dx=px-c[0],dz=pz-c[1],R=c[2]+.85,d2=dx*dx+dz*dz;
-    if(d2<R*R){const d=sqrt(d2)||.01,nx=dx/d,nz=dz/d,vn=S.vx*nx+S.vz*nz;S.x+=nx*(R-d);S.z+=nz*(R-d);if(vn<0){S.vx-=nx*vn*1.35;S.vz-=nz*vn*1.35;S.r+=clamp((nx*cos(S.h)-nz*sin(S.h))*o*-vn*.12,-1.5,1.5);if(vn<-1.5)S.shake=max(S.shake,min(1,-vn*.09))}}}}
+    if(d2<R*R){const d=sqrt(d2)||.01,nx=dx/d,nz=dz/d,vn=S.vx*nx+S.vz*nz;S.x+=nx*(R-d);S.z+=nz*(R-d);if(vn<0){S.vx-=nx*vn*1.35;S.vz-=nz*vn*1.35;S.r+=clamp((nx*cos(S.h)-nz*sin(S.h))*o*-vn*.12,-1.5,1.5);if(vn<-1.5){hit(-vn);S.shake=max(S.shake,min(1,-vn*.09))}}}}}
   // 월드 경계
   const rad=hypot(S.x,S.z);if(rad>470){const k=470/rad;S.x*=k;S.z*=k;S.vx*=.9;S.vz*=.9}
   // 콘
@@ -769,7 +773,7 @@ const FX=[
  ['grade',    'Color Grade',           v=>{F.uGrade.value=v}],
 ];
 const fxState={},HOT='1234567890-=';
-function setFX(id,on){const f=FX.find(f=>f[0]===id);fxState[id]=!!on;f[2](on?1:0);$('fx-'+id).setAttribute('aria-checked',!!on);
+function setFX(id,on){const f=FX.find(f=>f[0]===id);fxState[id]=!!on;f[2](on?1:0);dirty=true;$('fx-'+id).setAttribute('aria-checked',!!on);
   $('fxInfo').textContent=FX.filter(f=>fxState[f[0]]).length+' / 12'}
 FX.forEach(([id,name],i)=>{const b=document.createElement('button');b.className='t';b.id='fx-'+id;b.setAttribute('role','switch');b.innerHTML=`<kbd>${HOT[i]}</kbd><span>${name}</span><em></em>`;b.onclick=()=>setFX(id,!fxState[id]);$('fxList').append(b)});
 for(const b of document.querySelectorAll('[data-all]'))b.onclick=()=>FX.forEach(f=>setFX(f[0],+b.dataset.all));
@@ -782,7 +786,7 @@ $('fx').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.
    14. 화면 크기와 자동 해상도
    ===================================================================== */
 let scale=1,W=1,H=1;
-function resize(){const iw=max(1,innerWidth),ih=max(1,innerHeight),turn=TOUCH&&ih>iw,B=document.body;W=turn?ih:iw;H=turn?iw:ih;
+function resize(){dirty=true;const iw=max(1,innerWidth),ih=max(1,innerHeight),turn=TOUCH&&ih>iw,B=document.body;W=turn?ih:iw;H=turn?iw:ih;
   B.classList.toggle('turn',turn);B.style.width=turn?W+'px':'';B.style.height=turn?H+'px':'';
   B.classList.toggle('small',W<=720||H<=480);B.classList.toggle('low',H<=480&&W>480);B.classList.toggle('mid',H>480&&H<=700&&W>720);
   const pr=min(devicePixelRatio||1,Q.dpr);renderer.setPixelRatio(pr);renderer.setSize(W,H,false);
@@ -800,8 +804,8 @@ const KEYS={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',
 let playing=false;
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=KEYS[e.code];
   if(document.activeElement?.matches?.('button:focus-visible')&&e.code==='Space')return;
-  if(k){e.preventDefault();if(!playing&&ready)start();if(k==='gas'||k==='brake')auto=false;inp[k]=1;return}
-  if(e.repeat)return;if(e.code==='KeyR')reset();
+  if(k){e.preventDefault();if(paused)return;if(!playing&&ready)start();if(k==='gas'||k==='brake')auto=false;inp[k]=1;return}
+  if(e.repeat)return;if(e.code==='KeyR'&&!paused)reset();if(e.code==='KeyC')setView(!hood);if(e.code==='KeyM')setMute(!muted);if(e.code==='KeyP')setPause(!paused);
   const i=HOT.indexOf(e.key);if(i>=0&&e.key.length===1)setFX(FX[i][0],!fxState[FX[i][0]]);
   if(e.code==='KeyG')shut(!$('fx').classList.contains('shut'))});
 addEventListener('keyup',e=>{const k=KEYS[e.code];if(k)inp[k]=0});
@@ -831,16 +835,57 @@ let msgT=0;function msg(t,d=1.8){$('msg').textContent=t;$('msg').style.opacity=1
 function showTimes(){$('best').textContent=lap.best?fmt(lap.best):'없음';$('last').textContent=lap.last?fmt(lap.last):'없음'}showTimes();
 let prevS=N-14;
 function lapLogic(dt){
-  const s=S.trackS??0,sec=floor(s/N*SEC);if(lap.on)lap.t+=dt;
+  const s=S.trackS??0,sec=floor(s/N*SEC);if(lap.on){lap.t+=dt;record()}
   const crossed=prevS>N*.9&&s<N*.1&&abs(S.lat)<9;prevS=s;
-  if(crossed){if(!lap.on){lap.on=true;lap.t=0;lap.next=1;msg('출발!',1)}
-    else if(lap.next===SEC){const t=lap.t;lap.last=t;const rec=!lap.best||t<lap.best;if(rec){lap.best=t;try{localStorage.setItem(KEY,t)}catch{}}msg(rec?'최고 기록 '+fmt(t):'랩 완료 '+fmt(t),3.2);lap.t=0;lap.next=1;showTimes()}}
+  if(crossed){if(!lap.on){lap.on=true;lap.t=0;lap.next=1;newTape();msg('출발!',1)}
+    else if(lap.next===SEC){const t=lap.t;lap.last=t;const rec=!lap.best||t<lap.best;if(rec){lap.best=t;try{localStorage.setItem(KEY,t)}catch{}}if(rec||!replay.length)saveGhost();newTape();msg(rec?'최고 기록 '+fmt(t):'랩 완료 '+fmt(t),3.2);lap.t=0;lap.next=1;showTimes()}}
   else if(lap.on&&sec===lap.next&&lap.next<SEC&&S.off<.9)lap.next++;
   if(S.off<.1&&!S.ice&&(!lap.on||sec===lap.next-1))lap.safe=s; // 지름길로 건너뛴 구간은 리셋 지점으로 인정하지 않는다
   const i=S.idx,al=S.vx*T.tx[i]+S.vz*T.tz[i];lap.wrong=al<-4&&S.off<.5?lap.wrong+dt:0;if(lap.wrong>1.2){msg('역주행입니다',.6)}
   if(lap.on&&playing&&S.off>.95&&msgT<=0&&!S.ice&&S.speed>3)msg('코스 이탈',.25)}
 function reset(){if(!ready)return;placeCar(lap.safe);prevS=lap.safe;camSnap=true;resetCones()}
-function start(){if(!ready||playing)return;playing=true;document.body.classList.add('play');$('go').blur();camSnap=false}
+function start(){if(!ready||playing)return;playing=true;enableAudio();document.body.classList.add('play');$('go').blur();camSnap=false}
+
+/* --- 고스트 카: 가장 빠른 랩의 위치를 0.1초 간격으로 기록해 반투명하게 다시 달리게 한다 --- */
+let tape=[],replay=[],cursor=0;
+try{const d=JSON.parse(localStorage.getItem(KEY+'-ghost'));if(Array.isArray(d)&&d.length>1&&d.every(v=>Array.isArray(v)&&v.length===7&&v.every(Number.isFinite)))replay=d}catch{}
+const ghost=new THREE.Group(),ghostMat=new THREE.MeshBasicMaterial({color:0x42dfff,transparent:true,opacity:.28,depthWrite:false});
+car.updateMatrixWorld(true);car.traverse(o=>{if(o.isMesh){const m=new THREE.Mesh(o.geometry,ghostMat);m.applyMatrix4(o.matrixWorld);ghost.add(m)}});ghost.visible=false;scene.add(ghost);
+function newTape(){tape=[];cursor=0;record(true)}
+function record(force){if(tape.length>=9000||!force&&tape.length&&lap.t-tape.at(-1)[0]<.1)return;tape.push([lap.t,S.x,S.y,S.z,S.h,S.pitch,S.roll].map(v=>Math.round(v*1e3)/1e3))}
+function saveGhost(){record(true);replay=tape;try{localStorage.setItem(KEY+'-ghost',JSON.stringify(replay))}catch{}}
+function updateGhost(){ghost.visible=false;if(!lap.on||replay.length<2||lap.t>replay.at(-1)[0])return;
+  while(cursor<replay.length-2&&replay[cursor+1][0]<lap.t)cursor++;
+  const a=replay[cursor],b=replay[cursor+1],k=clamp((lap.t-a[0])/max(.001,b[0]-a[0])),f=i=>lerp(a[i],b[i],k);
+  ghost.position.set(f(1),f(2),f(3));ghost.rotation.set(-f(5),a[4]+k*(mod(b[4]-a[4]+PI,2*PI)-PI),f(6),'YXZ');
+  const d=ghost.position.distanceTo(car.position);ghost.visible=d>2&&d<170;ghostMat.opacity=.28*sstep(2,7,d)} // 겹치면 내 차를 가리지 않게 옅어진다
+
+/* --- 소리: 음원 파일 없이 Web Audio 로 엔진, 노면, 충돌음을 합성한다 --- */
+let muted=false,au=null;try{muted=localStorage.getItem('snow-rally-mute')==='1'}catch{}
+function enableAudio(){if(muted||paused)return;
+  try{if(!au){const ctx=new(window.AudioContext||window.webkitAudioContext)(),out=ctx.createGain(),comp=ctx.createDynamicsCompressor();out.gain.value=.32;out.connect(comp);comp.connect(ctx.destination);
+      const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+      const voice=(type,cut)=>{const g=ctx.createGain(),f=ctx.createBiquadFilter();g.gain.value=0;f.frequency.value=cut;let s;if(type==='noise'){s=ctx.createBufferSource();s.buffer=nb;s.loop=true}else{s=ctx.createOscillator();s.type=type}s.connect(f);f.connect(g);g.connect(out);s.start();return{s,vol:g.gain,cut:f.frequency}};
+      au={ctx,out,bass:voice('triangle',400),motor:voice('sawtooth',700),road:voice('noise',900),bump:voice('noise',260),gear:0}}
+    if(au.ctx.state!=='running')au.ctx.resume().catch(()=>{})}catch{}}
+function hit(v){if(!au||muted)return;const t=au.ctx.currentTime,g=au.bump.vol;g.cancelScheduledValues(t);g.setValueAtTime(min(1,v/14),t);g.exponentialRampToValueAtTime(.0001,t+.26)}
+const GEARS=[38,66,96,128,156,200];
+function updateAudio(){if(!au||muted)return;const t=au.ctx.currentTime,k=abs(S.vF)*3.6,set=(p,v)=>p.setTargetAtTime(v,t,.055);
+  const old=au.gear;while(au.gear<5&&k>GEARS[au.gear])au.gear++;while(au.gear&&k<GEARS[au.gear-1]-5)au.gear--;if(old!==au.gear)hit(2.2); // 5km/h 여유를 둬 변속음이 반복되지 않게
+  const slip=clamp(abs(S.vL)/8+S.hb*.5),rpm=clamp(950+6100*k/GEARS[au.gear]+S.gas*390+abs(S.vL)*60,950,7850);
+  set(au.bass.s.frequency,rpm/60);set(au.motor.s.frequency,rpm/30);set(au.motor.cut,350+rpm*.11+450*S.gas);set(au.bass.vol,.21+.17*S.gas);set(au.motor.vol,.055+.085*S.gas);
+  set(au.road.cut,450+S.speed*25+slip*2000+(S.ice?1000:0));set(au.road.vol,S.air?0:clamp(S.speed/15)*(.13+slip*.36+S.off*.26))}
+
+/* --- 시점, 소리, 일시정지 버튼 --- */
+let hood=false;const press=(id,v,l)=>{$(id).setAttribute('aria-pressed',v);$(id).setAttribute('aria-label',l)};
+function setView(v){if(!playing||paused)return;hood=v;camSnap=true;press('view',v,v?'추적 시점':'보닛 시점')}
+function setMute(v){muted=v;try{localStorage.setItem('snow-rally-mute',v?'1':'0')}catch{}if(au)au.out.gain.value=v?0:.32;$('sndP').setAttribute('d',v?'M16 9l6 6M22 9l-6 6':'M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11');press('sound',v,v?'소리 켜기':'소리 끄기');if(!v&&playing)enableAudio()}
+function setPause(v){if(!playing||v===paused)return;paused=v;clearInp();$('pauP').setAttribute('d',v?'M7 4l13 8-13 8z':'M8 5v14M16 5v14');press('pause',v,v?'계속하기':'일시정지');
+  if(v){au?.ctx.suspend().catch(()=>{});msg('일시정지',1)}else{enableAudio();msgT=0}} // 멈춘 동안에는 hud()가 돌지 않아 문구가 계속 남는다
+$('view').onclick=()=>setView(!hood);$('sound').onclick=()=>setMute(!muted);$('pause').onclick=()=>setPause(!paused);setMute(muted);
+$('tools').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.blur?.(),0));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)}); // 앱을 벗어나면 자동으로 멈춘다
+addEventListener('pointerdown',()=>{if(playing&&!paused)enableAudio()}); // 전화 등으로 끊긴 소리를 되살린다
 
 const pol=(a,r)=>[95+cos(a)*r,92+sin(a)*r],A0=PI*.80,A1=PI*2.20,arc=(a,b,r)=>{const p=pol(a,r),q=pol(b,r);return`M${p}A${r} ${r} 0 ${b-a>PI?1:0} 1 ${q}`};
 $('arcBg').setAttribute('d',arc(A0,A1,80));$('ticks').innerHTML=Array.from({length:10},(_,i)=>{const a=lerp(A0,A1,i/9),p=pol(a,71),q=pol(a,i%3?66:62);return`<path d="M${p}L${q}"/>`}).join('');
@@ -873,6 +918,7 @@ function updateCamera(dt){
     cam.p.x+=(tx-cam.p.x)*k;cam.p.z+=(tz-cam.p.z)*k;cam.p.y+=(ty-cam.p.y)*ky;
     const lh=S.h+S.camB*.5,L=new V3(S.x+sin(lh)*3.2,S.y+1.12,S.z+cos(lh)*3.2);cam.l.lerp(L,camSnap?1:1-exp(-dt*16));cam.fov+=(base+min(18,sp*.42)-cam.fov)*(1-exp(-dt*3))}
   camera.position.copy(cam.p);S.shake*=exp(-dt*6);const sh=S.shake*.16+(S.off*.012+.003)*min(1,S.speed*.06),t=U.uTime.value;camera.position.x+=sin(t*71)*sh;camera.position.y+=sin(t*83+1)*sh;
+  if(playing&&hood){camera.position.set(sin(t*71)*sh,1.32+sin(t*83+1)*sh,.56).applyQuaternion(car.quaternion).add(car.position);cam.l.set(0,.65,14).applyQuaternion(car.quaternion).add(car.position)}
   camera.lookAt(cam.l);camera.fov=cam.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld()}
 const VP=new M4(),prevVP=new M4();let first=true;
 function renderFrame(dt){
@@ -891,9 +937,9 @@ function renderFrame(dt){
 let acc=0,lastT=0;
 function tick(dt){U.uTime.value+=dt;
   if(playing){if(auto)autoDrive(dt);acc=min(acc+dt,.1);while(acc>=DT){physics(DT);lapLogic(DT);layTracks();acc-=DT}if(S.cones){drawCones(true);cones.forEach((c,i)=>{if(c.dirty){c.live=true;c.dirty=false;drawCones(true);c.live=false}});S.cones=false}}
-  poseCar(dt);if(fxState.particles)updateSpray(dt);updateCamera(dt);hud(dt)}
-function loop(t){requestAnimationFrame(loop);const ms=t-lastT;lastT=t;const dt=clamp(ms/1000,.001,.1);if(rally.manual)return;tick(dt);renderFrame(dt);if(playing)adapt(ms)}
-const rally=window.rally={S,T,N,inp,lap,cam,corners,setFX,placeCar,tick,renderFrame,start,renderer,camera,sun,scene,resize,surf,groundY,lakeD,manual:false};
+  poseCar(dt);if(playing){updateGhost();updateAudio()}if(fxState.particles)updateSpray(dt);updateCamera(dt);hud(dt)}
+function loop(t){requestAnimationFrame(loop);const ms=t-lastT;lastT=t;const dt=clamp(ms/1000,.001,.1);if(rally.manual)return;if(paused){if(dirty){dirty=false;camera.updateProjectionMatrix();renderFrame(dt)}return}tick(dt);renderFrame(dt);if(playing)adapt(ms)}
+const rally=window.rally={S,T,N,inp,lap,cam,corners,setFX,placeCar,tick,renderFrame,start,renderer,camera,sun,scene,resize,surf,groundY,lakeD,ghost,get au(){return au},get replay(){return replay},manual:false};
 
 placeCar(N-14);physics(DT);for(const w of wheels)w.py=null;
 // 출발 전 자국: 스테이지를 지나간 선행 차량의 흔적
